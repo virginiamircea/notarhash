@@ -15,6 +15,7 @@ import {
   Home,
   FileCheck2,
   CreditCard,
+  Gift,
 } from 'lucide-react';
 import { useCertificates } from '@/lib/db';
 import {
@@ -37,13 +38,25 @@ interface CertData {
 export default function Hero() {
   const { addCertificate } = useCertificates();
 
-  const [hasPaidCredit, setHasPaidCredit] = useState<boolean>(() => {
+  const [isFreeTrialAvailable, setIsFreeTrialAvailable] = useState<boolean>(() => {
     try {
-      return sessionStorage.getItem('nh_paid_credit') === '1';
+      return localStorage.getItem('nh_free_used') !== '1';
     } catch {
-      return false;
+      return true;
     }
   });
+
+  const [hasPaidCredit, setHasPaidCredit] = useState<boolean>(() => {
+    try {
+      return (
+        sessionStorage.getItem('nh_paid_credit') === '1' ||
+        localStorage.getItem('nh_free_used') !== '1'
+      );
+    } catch {
+      return true;
+    }
+  });
+
   const [isVerifyingPayment, setIsVerifyingPayment] = useState(false);
   const [isRedirectingPayment, setIsRedirectingPayment] = useState(false);
   const [paymentMessage, setPaymentMessage] = useState('');
@@ -363,9 +376,11 @@ export default function Hero() {
         // Ignore if local storage is full
       }
 
-      // Consume the paid credit after issuing the certificate
+      // Consume either the free first credit or the paid Stripe credit
       setHasPaidCredit(false);
+      setIsFreeTrialAvailable(false);
       try {
+        localStorage.setItem('nh_free_used', '1');
         sessionStorage.removeItem('nh_paid_credit');
       } catch {
         // Ignore
@@ -398,7 +413,8 @@ export default function Hero() {
             Instant Online Visual Witness
           </h1>
           <p className="mx-auto mt-4 max-w-2xl text-base text-slate-300 sm:text-lg">
-            Upload a saved photo or image from your phone (Android or iPhone) and turn it into digital evidence with certified date, exact UTC time, GPS coordinates, and SHA-256 hash — €2.
+            Upload a saved photo or image from your phone (Android or iPhone) and turn it into digital evidence with certified date, exact UTC time, GPS coordinates, and SHA-256 hash —{' '}
+            <span className="font-bold text-emerald-400">First certification FREE</span>, then €2.
           </p>
         </div>
 
@@ -406,7 +422,11 @@ export default function Hero() {
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
             <div className="flex items-center gap-2 text-sm font-bold text-emerald-400">
               <Upload className="h-5 w-5" />
-              <span>Upload saved photo or image from your phone · €2</span>
+              <span>
+                {isFreeTrialAvailable
+                  ? 'First certification is FREE · Try it now'
+                  : 'Upload saved photo or image from your phone · €2'}
+              </span>
             </div>
             <button
               type="button"
@@ -474,8 +494,17 @@ export default function Hero() {
               ) : (
                 <>
                   <span className="mb-3 inline-flex items-center gap-1.5 rounded-full bg-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-300">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    Payment confirmed · 1 Certification ready
+                    {isFreeTrialAvailable ? (
+                      <>
+                        <Gift className="h-3.5 w-3.5" />
+                        First certification is FREE · 1 Free credit ready
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        Payment confirmed · 1 Certification ready
+                      </>
+                    )}
                   </span>
                   <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
                     <Upload className="h-7 w-7" />
@@ -498,7 +527,7 @@ export default function Hero() {
             </label>
           )}
 
-                    {certData && (
+          {certData && (
             <div className="mt-6 space-y-4 rounded-xl border border-emerald-500/40 bg-slate-950 p-5">
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
@@ -547,7 +576,8 @@ export default function Hero() {
           )}
         </div>
 
-        <div className="mt-14">
+
+                <div className="mt-14">
           <h2 className="text-center text-xl font-extrabold text-white sm:text-2xl">
             What you can use the Instant Online Visual Witness for:
           </h2>
