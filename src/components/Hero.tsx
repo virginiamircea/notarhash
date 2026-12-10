@@ -98,6 +98,7 @@ export default function Hero() {
   const [certData, setCertData] = useState<CertData | null>(null);
   const [cachedGps, setCachedGps] = useState<string | null>(null);
   const [gpsStatus, setGpsStatus] = useState<'idle' | 'searching' | 'ok' | 'denied'>('idle');
+  const [gpsHelpMessage, setGpsHelpMessage] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -178,21 +179,52 @@ export default function Hero() {
           return;
         }
         setGpsStatus('searching');
+        setGpsHelpMessage('');
+
+        const onPositionSuccess = (pos: GeolocationPosition) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          const acc = Math.round(pos.coords.accuracy);
+          const coords = `${lat.toFixed(6)}, ${lng.toFixed(6)} (±${acc}m)`;
+          setCachedGps(coords);
+          setGpsStatus('ok');
+          setGpsHelpMessage('');
+          resolve(coords);
+        };
+
+        // Step 1: High-accuracy GPS (10s), then automatic fallback to Wi-Fi / network location
         navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const lat = pos.coords.latitude;
-            const lng = pos.coords.longitude;
-            const acc = Math.round(pos.coords.accuracy);
-            const coords = `${lat.toFixed(6)}, ${lng.toFixed(6)} (±${acc}m)`;
-            setCachedGps(coords);
-            setGpsStatus('ok');
-            resolve(coords);
+          onPositionSuccess,
+          (err) => {
+            if (err.code === 1) {
+              setGpsStatus('denied');
+              setGpsHelpMessage(
+                'Location access is blocked for this site in your browser. Tap the lock/settings icon next to notarhash.com -> Permissions -> Location: Allow.'
+              );
+              resolve('Location permission denied in browser');
+              return;
+            }
+            // Step 2: Fast network / Wi-Fi positioning (ideal indoors)
+            navigator.geolocation.getCurrentPosition(
+              onPositionSuccess,
+              (fallbackErr) => {
+                setGpsStatus('denied');
+                if (fallbackErr.code === 1) {
+                  setGpsHelpMessage(
+                    'Location access is blocked in your browser. Enable Permissions -> Location: Allow in the address bar.'
+                  );
+                  resolve('Location permission denied in browser');
+                } else {
+                  setGpsHelpMessage(
+                    'Weak GPS signal indoors. Try near a window or check that device Location is turned on.'
+                  );
+                  resolve('GPS signal temporarily unavailable');
+                }
+              },
+              { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 }
+            );
           },
-          () => {
-            setGpsStatus('denied');
-            resolve('Location not authorized in browser');
-          },
-          { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
+          { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
         );
       } catch {
         setGpsStatus('denied');
@@ -477,6 +509,12 @@ export default function Hero() {
             </button>
           </div>
 
+          {gpsHelpMessage && (
+            <div className="mb-4 rounded-xl border border-sky-500/40 bg-sky-500/10 p-3.5 text-center text-xs text-sky-200 sm:text-sm">
+              {gpsHelpMessage}
+            </div>
+          )}
+
           {paymentMessage && (
             <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3.5 text-center text-sm text-amber-200">
               {paymentMessage}
@@ -566,7 +604,14 @@ export default function Hero() {
               </button>
             </div>
           ) : (
-            <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-emerald-500/50 bg-slate-950/70 p-8 text-center transition hover:border-emerald-400 hover:bg-slate-950">
+            <label
+              onClick={() => {
+                if (!cachedGps && gpsStatus !== 'searching') {
+                  void requestGpsNow();
+                }
+              }}
+              className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-emerald-500/50 bg-slate-950/70 p-8 text-center transition hover:border-emerald-400 hover:bg-slate-950"
+            >
               {isProcessing ? (
                 <>
                   <Loader2 className="h-10 w-10 animate-spin text-emerald-400" />
