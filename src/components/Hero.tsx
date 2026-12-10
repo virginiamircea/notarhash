@@ -35,25 +35,57 @@ interface CertData {
   utcTimeText: string;
 }
 
+function checkFreeTrialUsed(): boolean {
+  try {
+    if (localStorage.getItem('nh_free_used') === '1') return true;
+  } catch {
+    // Ignore
+  }
+  try {
+    if (sessionStorage.getItem('nh_free_used') === '1') return true;
+  } catch {
+    // Ignore
+  }
+  try {
+    if (document.cookie.split('; ').some((row) => row.startsWith('nh_free_used=1'))) {
+      return true;
+    }
+  } catch {
+    // Ignore
+  }
+  return false;
+}
+
+function markFreeTrialAsUsed(): void {
+  try {
+    localStorage.setItem('nh_free_used', '1');
+  } catch {
+    // Ignore
+  }
+  try {
+    sessionStorage.setItem('nh_free_used', '1');
+  } catch {
+    // Ignore
+  }
+  try {
+    document.cookie = 'nh_free_used=1; path=/; max-age=31536000; SameSite=Lax';
+  } catch {
+    // Ignore
+  }
+}
+
 export default function Hero() {
   const { addCertificate } = useCertificates();
 
-  const [isFreeTrialAvailable, setIsFreeTrialAvailable] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('nh_free_used') !== '1';
-    } catch {
-      return true;
-    }
-  });
+  const [isFreeTrialAvailable, setIsFreeTrialAvailable] = useState<boolean>(
+    () => !checkFreeTrialUsed()
+  );
 
   const [hasPaidCredit, setHasPaidCredit] = useState<boolean>(() => {
     try {
-      return (
-        sessionStorage.getItem('nh_paid_credit') === '1' ||
-        localStorage.getItem('nh_free_used') !== '1'
-      );
+      return sessionStorage.getItem('nh_paid_credit') === '1' || !checkFreeTrialUsed();
     } catch {
-      return true;
+      return !checkFreeTrialUsed();
     }
   });
 
@@ -376,11 +408,11 @@ export default function Hero() {
         // Ignore if local storage is full
       }
 
-      // Consume either the free first credit or the paid Stripe credit
+      // Permanently mark the free / paid credit as consumed
+      markFreeTrialAsUsed();
       setHasPaidCredit(false);
       setIsFreeTrialAvailable(false);
       try {
-        localStorage.setItem('nh_free_used', '1');
         sessionStorage.removeItem('nh_paid_credit');
       } catch {
         // Ignore
@@ -398,6 +430,9 @@ export default function Hero() {
     } finally {
       setIsProcessing(false);
       setStatusMessage('');
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
     }
   };
 
@@ -455,7 +490,53 @@ export default function Hero() {
                 Confirming €2 Stripe payment...
               </p>
             </div>
-          ) : !hasPaidCredit && !certData ? (
+          ) : certData ? (
+            <div className="space-y-4 rounded-xl border border-emerald-500/40 bg-slate-950 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
+                  <CheckCircle2 className="h-4 w-4" />
+                  Certificate Issued · ID: {certData.certId}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCertData(null);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 transition hover:border-emerald-500/50 hover:text-white"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  New certification (€2)
+                </button>
+              </div>
+
+              <div className="grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
+                <div className="flex items-center gap-1.5">
+                  <Clock className="h-3.5 w-3.5 text-emerald-400" />
+                  <span>{certData.utcTimeText}</span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <MapPin className="h-3.5 w-3.5 text-sky-400" />
+                  <span>{certData.gpsText}</span>
+                </div>
+              </div>
+
+              <img
+                src={certData.stampedPreviewUrl}
+                alt="NotarHash Visual Witness Certificate"
+                className="mx-auto max-h-96 rounded-lg border border-slate-800"
+              />
+
+              <a
+                href={certData.stampedPreviewUrl}
+                download={`NotarHash-Certificate-${certData.certId}.png`}
+                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"
+              >
+                <Download className="h-4 w-4" />
+                Download Certified Image (PNG)
+              </a>
+            </div>
+          ) : !hasPaidCredit ? (
             <div className="flex flex-col items-center justify-center rounded-xl border-2 border-emerald-500/40 bg-slate-950/80 p-7 text-center sm:p-9">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-emerald-500/15 text-emerald-400">
                 <CreditCard className="h-7 w-7" />
@@ -526,56 +607,7 @@ export default function Hero() {
               />
             </label>
           )}
-
-          {certData && (
-            <div className="mt-6 space-y-4 rounded-xl border border-emerald-500/40 bg-slate-950 p-5">
-              <div className="flex items-center justify-between">
-                <span className="inline-flex items-center gap-1.5 text-sm font-bold text-emerald-400">
-                  <CheckCircle2 className="h-4 w-4" />
-                  Certificate Issued · ID: {certData.certId}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCertData(null);
-                    if (fileInputRef.current) fileInputRef.current.value = '';
-                  }}
-                  className="inline-flex items-center gap-1 text-xs text-slate-400 hover:text-white"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  New certification (€2)
-                </button>
-              </div>
-
-              <div className="grid gap-2 text-xs text-slate-300 sm:grid-cols-2">
-                <div className="flex items-center gap-1.5">
-                  <Clock className="h-3.5 w-3.5 text-emerald-400" />
-                  <span>{certData.utcTimeText}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <MapPin className="h-3.5 w-3.5 text-sky-400" />
-                  <span>{certData.gpsText}</span>
-                </div>
-              </div>
-
-              <img
-                src={certData.stampedPreviewUrl}
-                alt="NotarHash Visual Witness Certificate"
-                className="mx-auto max-h-96 rounded-lg border border-slate-800"
-              />
-
-              <a
-                href={certData.stampedPreviewUrl}
-                download={`NotarHash-Certificate-${certData.certId}.png`}
-                className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700"
-              >
-                <Download className="h-4 w-4" />
-                Download Certified Image (PNG)
-              </a>
-            </div>
-          )}
         </div>
-
 
                 <div className="mt-14">
           <h2 className="text-center text-xl font-extrabold text-white sm:text-2xl">
