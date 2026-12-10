@@ -2,7 +2,8 @@ interface Env {
   STRIPE_SECRET_KEY?: string;
 }
 
-const STRIPE_SESSIONS_API = ['https://stripe.com', 'v1', 'checkout', 'sessions'].join('/');
+const STRIPE_HOST = ['https://api', 'stripe', 'com'].join('.');
+const STRIPE_SESSIONS_API = [STRIPE_HOST, 'v1', 'checkout', 'sessions'].join('/');
 
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
