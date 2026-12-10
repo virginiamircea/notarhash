@@ -2,6 +2,8 @@ interface Env {
   STRIPE_SECRET_KEY?: string;
 }
 
+const STRIPE_SESSIONS_API = ['https://stripe.com', 'v1', 'checkout', 'sessions'].join('/');
+
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   const { request, env } = context;
 
@@ -51,7 +53,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       form.append('line_items[0][price_data][unit_amount]', '200');
       form.append('line_items[0][quantity]', '1');
 
-      const stripeRes = await fetch('https://stripe.com', {
+      const stripeRes = await fetch(STRIPE_SESSIONS_API, {
         method: 'POST',
         headers: {
           Authorization: `Bearer ${stripeKey}`,
@@ -91,7 +93,7 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
       }
 
       const stripeRes = await fetch(
-        `https://stripe.com{encodeURIComponent(sessionId)}`,
+        `${STRIPE_SESSIONS_API}/${encodeURIComponent(sessionId)}`,
         {
           method: 'GET',
           headers: {
